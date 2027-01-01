@@ -915,6 +915,7 @@ exports.init = init;
                     isSuccessful = await abrirSozinho();
                 }
                 if (!isSuccessful) {
+                    staticryptConfig.avisar("");
                     document.getElementById("staticrypt_loading").classList.add("hidden");
                     document.getElementById("staticrypt_content").classList.remove("hidden");
                     document.getElementById("staticrypt-password").focus();
