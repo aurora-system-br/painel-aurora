@@ -975,7 +975,7 @@ exports.init = init;
                 let isSuccessful = false, falha = false;
                 try {
                     await staticryptConfig.buscar().catch(function (erro) { console.warn(erro); falha = true; });
-                    if (!falha) ({ isSuccessful } = await staticrypt.handleDecryptionOfPage(password, isRememberChecked));
+                    if (!falha) ({ isSuccessful } = await staticrypt.handleDecryptionOfPage(password.trim(), isRememberChecked));
                 } finally {
                     if (!isSuccessful) {
                         staticryptConfig.avisar("");
