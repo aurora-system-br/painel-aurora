@@ -856,24 +856,38 @@ exports.init = init;
                     return e.includes("staticrypt_pwd=") || !!localStorage.getItem(templateConfig.rememberPassphraseKey);
                 },
                 async buscar() {
+                    this.demorou = false;
                     if (!this.staticryptEncryptedMsgUniqueVariableName) {
                         this.avisar("Baixando…");
-                        const r = await fetch(this.url);
-                        if (!r.ok) throw new Error("bloco: HTTP " + r.status);
-                        const b = new Uint8Array(this.bytes), leitor = r.body.getReader();
-                        let n = 0;
-                        for (;;) {
-                            const { done, value } = await leitor.read();
-                            if (done) break;
-                            if (n + value.length > b.length) throw new Error("bloco maior que o esperado");
-                            b.set(value, n);
-                            n += value.length;
-                            this.avisar("Baixando " + Math.floor((n * 100) / b.length) + "%");
+                        // 60 s sem chegar nada, e não 60 s no total: o bloco do book tem 16,7 MB
+                        const corte = new AbortController();
+                        let prazo;
+                        const andou = () => {
+                            clearTimeout(prazo);
+                            prazo = setTimeout(() => { this.demorou = true; corte.abort(); }, 60000);
+                        };
+                        try {
+                            andou();
+                            const r = await fetch(this.url, { signal: corte.signal });
+                            if (!r.ok) throw new Error("bloco: HTTP " + r.status);
+                            const b = new Uint8Array(this.bytes), leitor = r.body.getReader();
+                            let n = 0;
+                            for (;;) {
+                                const { done, value } = await leitor.read();
+                                if (done) break;
+                                andou();
+                                if (n + value.length > b.length) throw new Error("bloco maior que o esperado");
+                                b.set(value, n);
+                                n += value.length;
+                                this.avisar("Baixando " + Math.floor((n * 100) / b.length) + "%");
+                            }
+                            if (n !== b.length) throw new Error("bloco incompleto");
+                            const h = new Uint8Array(n * 2), d = new TextEncoder().encode("0123456789abcdef");
+                            for (let i = 0; i < n; i++) { h[2 * i] = d[b[i] >> 4]; h[2 * i + 1] = d[b[i] & 15]; }
+                            this.staticryptEncryptedMsgUniqueVariableName = new TextDecoder().decode(h);
+                        } finally {
+                            clearTimeout(prazo);
                         }
-                        if (n !== b.length) throw new Error("bloco incompleto");
-                        const h = new Uint8Array(n * 2), d = new TextEncoder().encode("0123456789abcdef");
-                        for (let i = 0; i < n; i++) { h[2 * i] = d[b[i] >> 4]; h[2 * i + 1] = d[b[i] & 15]; }
-                        this.staticryptEncryptedMsgUniqueVariableName = new TextDecoder().decode(h);
                     }
                     this.avisar("Abrindo…");
                     await new Promise((f) => setTimeout(f, 60)); // deixa o aviso pintar antes da conta
@@ -916,6 +930,7 @@ exports.init = init;
                 }
                 if (!isSuccessful) {
                     staticryptConfig.avisar("");
+                    if (staticryptConfig.demorou) document.querySelector(".staticrypt-instructions p:last-child").textContent = "A conexão demorou. Recarregue a página ou digite a senha.";
                     document.getElementById("staticrypt_loading").classList.add("hidden");
                     document.getElementById("staticrypt_content").classList.remove("hidden");
                     document.getElementById("staticrypt-password").focus();
@@ -970,7 +985,7 @@ exports.init = init;
                     }
                 }
                 if (!isSuccessful) {
-                    alert(falha ? "Não foi possível baixar o conteúdo. Recarregue a página e tente de novo." : templateError);
+                    alert(staticryptConfig.demorou ? "A conexão demorou. Tente de novo." : falha ? "Não foi possível baixar o conteúdo. Recarregue a página e tente de novo." : templateError);
                 }
             });
         </script>
